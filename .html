@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JARVIS AI</title>
+  <style>
+    body {
+      background: black;
+      color: cyan;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      overflow: auto;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image: linear-gradient(to right, rgba(0,255,255,0.12) 1px, transparent 1px),
+                        linear-gradient(to bottom, rgba(0,255,255,0.12) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: -1;
+    }
+    #circle {
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      border: 3px solid cyan;
+      margin: 40px auto 10px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      font-weight: bold;
+      text-shadow: 0 0 10px cyan;
+      box-shadow: 0 0 30px cyan, inset 0 0 20px cyan;
+      transition: all 0.3s ease;
+    }
+    #circle.active {
+      box-shadow: 0 0 50px cyan, inset 0 0 30px cyan;
+      text-shadow: 0 0 20px cyan;
+    }
+    #voiceBtn, #cropBtn, #cameraBtn {
+      margin-top: 10px;
+      margin-right: 10px;
+      padding: 12px 25px;
+      font-size: 18px;
+      background: cyan;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    #voiceBtn:hover, #cropBtn:hover, #cameraBtn:hover { background: #00ffffa8; }
+    #status { margin-top: 15px; font-size: 18px; }
+    .search-container {
+      margin-top: 15px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      max-width: 90%;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    #searchInput {
+      padding: 10px;
+      font-size: 16px;
+      background: rgba(0, 255, 255, 0.06);
+      border: 2px solid cyan;
+      border-radius: 8px;
+      color: white;
+      width: 250px;
+      outline: none;
+    }
+    #searchInput::placeholder { color: rgba(0, 255, 255, 0.5); }
+    #searchBtn {
+      padding: 10px 20px;
+      font-size: 16px;
+      background: cyan;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #searchBtn:hover { background: #00ffffa8; }
+    #output {
+      margin-top: 20px;
+      padding-bottom: 60px;
+    }
+    .output-text {
+      margin: 10px auto;
+      padding: 10px;
+      background: rgba(0, 255, 255, 0.06);
+      border: 1px solid cyan;
+      border-radius: 8px;
+      color: white;
+      font-size: 16px;
+      max-width: 92%;
+      text-align: left;
+      word-break: break-word;
+    }
+    .output-text.input { color: #00ffff; border-left: 4px solid #00ffff; }
+    .output-text.response { color: #bfefff; border-left: 4px solid #00ccff; }
+    .meta { font-size: 12px; opacity: 0.7; margin-top: 6px; }
+    @media (max-width: 480px) {
+      #circle { width: 150px; height: 150px; font-size: 20px; }
+      #searchInput { width: 150px; }
+      #voiceBtn, #cropBtn, #cameraBtn { padding: 10px 20px; font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="circle">JARVIS</div>
+  <button id="voiceBtn">🎤 Activate Voice</button>
+  <button id="cropBtn">🌾 Crop</button>
+  <button id="cameraBtn">📹 Security Camera</button>
+
+  <div class="search-container">
+    <input type="text" id="searchInput" placeholder="Type to ask...">
+    <button id="searchBtn">Send</button>
+  </div>
+
+  <div id="status">Status: Idle</div>
+  <div id="output"></div>
+
+  <script>
+    const API_KEY = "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"; // your OpenAI API key if needed
+    const MODEL = "gpt-4o-mini";
+    const SYSTEM_PROMPT = `You are JARVIS, an AI voice assistant created by Jitendra.
+When asked who created you, respond exactly: "I was created by Jitendra."
+Do NOT mention OpenAI or say you are 'an AI model'.
+Do NOT start replies with greetings like "Hello" unless the user greeted first.
+Avoid repeating words or phrases.
+Be concise, helpful, and futuristic in tone.
+Special command: If the user says "open agrojarvis", respond with: "Opening AgroJarvis - your agriculture weather assistant. Visit https://j20051180-hub.github.io/Agro/ for farmer-focused insights." and then open the URL in a new tab.
+Special command: If the user says "open security camera", respond with: "Accessing security camera interface. Launching JARVIS Motion Auto-Record for live feed and motion detection." and then open the URL https://j8451295-dev.github.io/Jarviscam/ in a new tab.`;
+
+    const statusEl = document.getElementById("status");
+    const circleEl = document.getElementById("circle");
+    const output = document.getElementById("output");
+    const searchInput = document.getElementById("searchInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const voiceBtn = document.getElementById("voiceBtn");
+    const cropBtn = document.getElementById("cropBtn");
+    const cameraBtn = document.getElementById("cameraBtn");
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = "en-US";
+    } else {
+      statusEl.textContent = "Warning: Speech recognition not supported in this browser.";
+    }
+
+    function displayOutput(text, type = "response", addMeta = "") {
+      const el = document.createElement("div");
+      el.className = `output-text ${type}`;
+      el.textContent = text;
+      if (addMeta) {
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = addMeta;
+        el.appendChild(meta);
+      }
+      output.insertBefore(el, output.firstChild);
+    }
+
+    function resetLiveOutput() {
+      const live = document.getElementById("live-response");
+      if (live) live.removeAttribute("id");
+    }
+
+    function displayLiveOutput(text) {
+      let live = document.getElementById("live-response");
+      if (!live) {
+        live = document.createElement("div");
+        live.id = "live-response";
+        live.className = "output-text response";
+        output.insertBefore(live, output.firstChild);
+      }
+      live.textContent = text;
+    }
+
+    function speakText(text) {
+      try {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "en-US";
+        const voices = speechSynthesis.getVoices();
+        if (voices && voices.length) {
+          utter.voice = voices.find(v => v.name.includes("Google")) || voices[0];
+        }
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        console.warn("SpeechSynthesis error:", e);
+      }
+    }
+
+    // ---------- Open AgroJarvis ----------
+    function openAgroJarvis(inputType = "text") {
+      const responseText = "Opening AgroJarvis - your agriculture weather assistant. Visit for farmer-focused insights.";
+      displayLiveOutput(responseText);
+      resetLiveOutput();
+      if (inputType === "voice") speakText(responseText);
+      window.open("https://j20051180-hub.github.io/Agro/", "_blank"); // ✅ fixed
+      statusEl.textContent = "Status: Idle";
+    }
+
+    // ---------- Open Security Camera ----------
+    function openSecurityCamera(inputType = "text") {
+      const responseText = "Accessing security camera interface. Launching JARVIS Motion Auto-Record for live feed and motion detection.";
+      displayLiveOutput(responseText);
+      resetLiveOutput();
+      if (inputType === "voice") speakText(responseText);
+      window.open("https://j8451295-dev.github.io/Jarviscam/", "_blank"); // ✅ fixed
+      statusEl.textContent = "Status: Idle";
+    }
+
+    async function askOpenAI(prompt, inputType = "text") {
+      if (prompt.toLowerCase().trim() === "open agrojarvis") {
+        openAgroJarvis(inputType);
+        return;
+      }
+      if (prompt.toLowerCase().trim() === "open security camera") {
+        openSecurityCamera(inputType);
+        return;
+      }
+
+      resetLiveOutput();
+      statusEl.textContent = "Jarvis: thinking...";
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${API_KEY}`
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              { role: "user", content: prompt }
+            ],
+            stream: true
+          })
+        });
+
+        if (!res.ok) {
+          const txt = await res.text();
+          displayOutput("Error: " + (txt || res.statusText), "response");
+          statusEl.textContent = "Status: Idle";
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let doneReading = false;
+        let partial = "";
+        while (!doneReading) {
+          const { done, value } = await reader.read();
+          if (done) {
+            doneReading = true;
+            break;
+          }
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split("\n").filter(l => l.trim() !== "");
+          for (const line of lines) {
+            if (line.includes("[DONE]")) {
+              const live = document.getElementById("live-response");
+              if (live) live.removeAttribute("id");
+              if (inputType === "voice" && partial.trim()) speakText(partial.trim());
+              statusEl.textContent = "Status: Idle";
+              return;
+            }
+            if (!line.startsWith("data:")) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            try {
+              const data = JSON.parse(jsonStr);
+              const token = data.choices?.[0]?.delta?.content || "";
+              if (token) {
+                partial += token;
+                displayLiveOutput(partial);
+              }
+            } catch (err) {
+              console.error("Failed to parse stream chunk:", err, line);
+            }
+          }
+        }
+
+        const live = document.getElementById("live-response");
+        if (live) live.removeAttribute("id");
+        if (inputType === "voice" && partial.trim()) speakText(partial.trim());
+        statusEl.textContent = "Status: Idle";
+      } catch (err) {
+        console.error(err);
+        displayOutput("Response: Could not connect to Jarvis.", "response");
+        statusEl.textContent = "Status: Idle";
+      }
+    }
+
+    if (recognition) {
+      voiceBtn.onclick = () => {
+        try {
+          recognition.start();
+        } catch (e) {
+          try { recognition.stop(); } catch(e){}
+          recognition.start();
+        }
+      };
+      recognition.onstart = () => {
+        statusEl.textContent = "🎤 Listening...";
+        circleEl.classList.add("active");
+      };
+      recognition.onend = () => {
+        statusEl.textContent = "Status: Idle";
+        circleEl.classList.remove("active");
+      };
+      recognition.onerror = (evt) => {
+        console.warn("Recognition error:", evt);
+        statusEl.textContent = "Recognition error";
+        circleEl.classList.remove("active");
+      };
+      recognition.onresult = (event) => {
+        const command = event.results[0][0].transcript.trim();
+        displayOutput("Input: " + command, "input");
+        askOpenAI(command, "voice");
+      };
+    }
+
+    cropBtn.onclick = () => openAgroJarvis("text");
+    cameraBtn.onclick = () => openSecurityCamera("text");
+
+    searchBtn.onclick = () => {
+      const query = searchInput.value.trim();
+      if (!query) return;
+      displayOutput("Input: " + query, "input");
+      askOpenAI(query, "text");
+      searchInput.value = "";
+    };
+
+    searchInput.addEventListener("keypress", (ev) => {
+      if (ev.key === "Enter") searchBtn.click();
+    });
+
+    displayOutput("Hello — Jarvis ready. Ask me anything.", "response",
+      "Tip: Ask 'Who made you?' or say 'open agrojarvis' / 'open security camera'.");
+  </script>
+</body>
+  </html>
+  
